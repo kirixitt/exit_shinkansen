@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>東海道新幹線</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=BIZ+UDPMincho:wght@400;700&family=Noto+Sans+JP:wght@400;500;700;900&display=swap');
+
+:root {
+  --blue: #003087;
+  --orange: #F5820F;
+  --bg: #EEF2F8;
+  --gray-light: #F0F4FA;
+  --gray-mid: #C8D4E8;
+  --gray-dark: #6B7B99;
+  --text: #1A2340;
+  /* Train car colors - matching reference image */
+  --car-empty: #FFFFFF;
+  --car-empty-border: #CCCCCC;
+  --car-filled: #E8A0B8;   /* pink like the image */
+  --car-filled-border: #C06080;
+  --car-special: #E8A0B8;  /* 事務室 same pink */
+  --car-num-empty: #BBBBBB;
+  --car-num-filled: #FFFFFF;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'BIZ UDPGothic', 'Noto Sans JP', sans-serif;
+  background: var(--bg); color: var(--text);
+  min-height: 100vh; display: flex; flex-direction: column;
+  max-width: 100%; margin: 0;
+  box-shadow: 0 0 40px rgba(0,48,135,0.12);
+}
+
+
+
+
+/* ── ROUTE MAP ── */
+.route-map-wrap {
+  background: white; margin: 0 12px 10px;
+  border-radius: 12px; padding: 0;
+  box-shadow: 0 2px 10px rgba(0,48,135,0.08);
+  position: sticky;
+  top: 66px;
+  z-index: 150;
+  overflow: visible;
+}
+.route-map-scroll {
+  padding: 16px 0 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.route-map-scroll::-webkit-scrollbar { display: none; }
+.route-map-wrap::-webkit-scrollbar { display: none; }
+
+.route-map {
+  display: flex;
+  align-items: flex-start;
+  min-width: max-content;
+  padding: 0 24px;
+  height: 140px;
+  position: relative;
+}
+
+/* ── JR-style double track ── */
+.r-track {
+  position: absolute;
+  left: 24px; right: 24px;
+  top: 55px;
+  height: 26px;
+  z-index: 0;
+}
+/* outer blue band */
+.r-track::before {
+  content: '';
+  position: absolute;
+  left: 0; right: 0;
+  top: 0; height: 26px;
+  background: #1A5FBE;
+  border-radius: 5px;
+}
+/* inner white stripe */
+.r-track::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0;
+  top: 8px; height: 10px;
+  background: white;
+  border-radius: 3px;
+}
+
+/* Each station node */
+.r-node {
+  display: flex; flex-direction: column; align-items: center;
+  cursor: pointer; flex-shrink: 0;
+  position: relative; z-index: 2;
+  width: 88px;
+  /* track center = 55 + 13 = 68px
+     margin-top + tick.top + circle_radius = 68
+     margin-top = 68 - 13 - 18 = 37px */
+  margin-top: 37px;
+}
+
+/* vertical tick */
+.r-tick {
+  width: 4px;
+  background: #1A5FBE;
+  flex-shrink: 0;
+}
+.r-tick.top { height: 13px; }
+.r-tick.btm { height: 13px; }
+
+/* station dot */
+.r-circle {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: white;
+  border: 4px solid #1A5FBE;
+  flex-shrink: 0;
+  transition: all 0.18s;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+}
+.r-node:hover .r-circle,
+.r-node.active .r-circle {
+  background: #1A5FBE;
+  transform: scale(1.1);
+}
+
+/* station name */
+.r-label {
+  font-size: 13px; font-weight: 900; margin-top: 8px;
+  white-space: nowrap; color: #1A2340; text-align: center;
+  letter-spacing: 0.02em;
+}
+.r-node:hover .r-label,
+.r-node.active .r-label { color: #1A5FBE; }
+
+.map-note {
+  font-size: 11px; font-weight: 700; color: var(--gray-dark);
+  text-align: center; padding: 6px 14px 10px;
+  background: white;
+  border-top: 1px solid var(--gray-mid);
+}
+
+/* ── LEGEND ── */
+.legend {
+  background: white; margin: 0 12px 10px;
+  border-radius: 10px; padding: 10px 14px;
+  display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+  box-shadow: 0 2px 8px rgba(0,48,135,0.07);
+}
+.lg-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text); }
+.lg-icon { width: 20px; height: 20px; flex-shrink: 0; }
+
+/* ── STATION LIST ── */
+.main-content { padding: 0 0 20px; }
+.station-section {
+  margin: 0 12px 10px; background: white;
+  border-radius: 14px; overflow: hidden;
+  box-shadow: 0 2px 10px rgba(0,48,135,0.08);
+}
+.stn-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; cursor: pointer; background: white; transition: background 0.15s;
+}
+.stn-header:hover { background: var(--gray-light); }
+.stn-header.open { border-bottom: 1.5px solid var(--gray-mid); }
+.stn-badge {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--orange); color: white;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-weight: 900; line-height: 1.1; flex-shrink: 0;
+}
+.stn-badge svg { width: 26px; height: 26px; }
+.stn-names { margin-left: 11px; }
+.stn-jp { font-size: 17px; font-weight: 700; }
+.stn-en { font-size: 11px; color: var(--gray-dark); margin-top: 1px; }
+.chevron { color: var(--gray-mid); font-size: 18px; transition: transform 0.25s; }
+.stn-header.open .chevron { transform: rotate(180deg); }
+
+.stn-detail { display: none; padding: 12px 10px 16px; }
+.stn-detail.open { display: block; animation: sd 0.2s ease; }
+@keyframes sd { from{opacity:0;transform:translateY(-5px)} to{opacity:1;transform:translateY(0)} }
+
+.dir-title {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 700; color: #444;
+  margin-bottom: 10px;
+}
+.dir-arrow-r { color: var(--orange); font-size: 15px; }
+.dir-arrow-l { color: #1565C0; font-size: 15px; }
+.dir-sep { border: none; border-top: 1px dashed var(--gray-mid); margin: 6px 0 13px; }
+
+/* ── PLATFORM BOX ── */
+.platform-box {
+  background: #F4F6FB; border-radius: 10px;
+  padding: 10px 8px 16px; margin-bottom: 10px;
+  overflow-x: auto; scrollbar-width: none;
+  border: 1px solid #E0E6F0;
+}
+.platform-box::-webkit-scrollbar { display: none; }
+.platform-num-label {
+  font-size: 11px; font-weight: 700; color: var(--blue); margin-bottom: 10px;
+}
+
+/* ── TRAIN DIAGRAM ── */
+.train-wrap { min-width: 560px; }
+
+.endpoint-row {
+  display: flex; justify-content: space-between;
+  font-size: 10px; font-weight: 700; margin-bottom: 6px; padding: 0 1px;
+}
+.ep-l { color: #1565C0; display:flex; align-items:center; gap:3px; }
+.ep-r { color: var(--orange); display:flex; align-items:center; gap:3px; }
+
+/* The actual train */
+.train-outer {
+  display: flex;
+  /* simulate train shape with rounded nose ends */
+  position: relative;
+}
+
+/* nose shapes */
+.train-nose-l, .train-nose-r {
+  width: 14px; flex-shrink: 0; background: var(--car-empty);
+  border: 2px solid var(--car-empty-border);
+}
+.train-nose-l {
+  border-radius: 10px 0 0 10px;
+  border-right: none;
+}
+.train-nose-r {
+  border-radius: 0 10px 10px 0;
+  border-left: none;
+}
+
+/* Car grid */
+.cars-grid {
+  display: flex; flex: 1;
+}
+
+.car-row {
+  display: flex;
+  height: 74px;
+}
+.carnum-row {
+  display: flex; margin-bottom: 3px;
+}
+.carnum-cell {
+  flex: 1; text-align: center;
+  font-size: 9px; color: var(--gray-dark); font-weight: 500;
+}
+
+.car-cell {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: flex-start;
+  padding: 6px 2px 6px;
+  border: 2px solid var(--car-empty-border);
+  border-left: none;
+  background: var(--car-empty);
+  position: relative;
+  min-height: 80px;
+}
+.car-cell:first-child { border-left: 2px solid var(--car-empty-border); border-radius: 10px 0 0 10px; }
+.car-cell:last-child { border-radius: 0 10px 10px 0; }
+/* 3アイコン以上の号車は縦幅をさらに拡張 */
+.car-cell.tall {
+  min-height: 96px;
+}
+.car-row:has(.car-cell.tall) {
+  height: auto;
+}
+
+/* Filled car (has facilities) */
+.car-cell.filled {
+  background: var(--car-filled);
+  border-color: var(--car-filled-border);
+}
+.car-cell.filled + .car-cell.filled { border-left-color: var(--car-filled-border); }
+.car-cell.filled:first-child { border-left-color: var(--car-filled-border); }
+
+/* 事務室 */
+.car-cell.jimusho {
+  background: var(--car-filled);
+  border-color: var(--car-filled-border);
+}
+
+/* Car number */
+.car-num {
+  font-size: 18px; font-weight: 900; line-height: 1;
+  margin-bottom: 5px; letter-spacing: -0.02em;
+}
+.car-cell .car-num { color: var(--car-num-empty); }
+.car-cell.filled .car-num,
+.car-cell.jimusho .car-num { color: var(--car-num-filled); }
+
+/* Facility icons row */
+.fac-icons {
+  display: flex; gap: 2px; flex-wrap: wrap; justify-content: center;
+  color: #222222;
+}
+
+/* TAG below car */
+.car-tags {
+  position: absolute; bottom: -22px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  pointer-events: none; z-index: 5;
+  white-space: nowrap;
+}
+.car-tag {
+  background: #FFE082; color: #3E2000;
+  font-size: 8px; font-weight: 700;
+  border-radius: 3px; padding: 1px 5px;
+  white-space: nowrap;
+}
+
+/* Tag row spacer */
+.tag-spacer { height: 26px; }
+
+/* 事務室 label inside car */
+.jimusho-label {
+  font-size: 8px; font-weight: 700; color: white;
+  background: rgba(0,0,0,0.25); border-radius: 3px;
+  padding: 1px 3px; margin-top: 2px;
+}
+
+
+
+/* ── PAGE HEADER ── */
+.page-header {
+  background: white;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--gray-mid);
+  position: sticky; top: 0; z-index: 200;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+}
+.page-header-top {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 8px;
+}
+.line-dot {
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--orange);
+  flex-shrink: 0;
+}
+.line-name {
+  font-size: 16px; font-weight: 900;
+  color: var(--text); letter-spacing: 0.05em;
+}
+.page-header-tabs {
+  display: flex; gap: 0;
+  border-bottom: 2px solid var(--gray-mid);
+}
+.tab-item {
+  padding: 6px 14px;
+  font-size: 12px; font-weight: 700;
+  color: var(--gray-dark);
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+.tab-item.active {
+  color: var(--orange);
+  border-bottom-color: var(--orange);
+}
+.tab-item:hover { color: var(--text); }
+.tab-arrow {
+  font-size: 11px; color: var(--gray-mid);
+  margin-left: 2px;
+}
+</style>
+</head>
+<body>
+
+<div class="page-header">
+  <div class="page-header-top">
+    <div class="line-dot"></div>
+    <span class="line-name">東海道新幹線</span>
+  </div>
+  <div class="page-header-tabs">
+    <div class="tab-item active">のりかえ出口案内</div>
+  </div>
+</div>
+
+
+
+<div class="route-map-wrap" id="routeMapWrap">
+  <div class="route-map-scroll">
+    <div class="route-map" id="routeMap"></div>
+  </div>
+  <div class="map-note">博多 ←　→ 東京</div>
+</div>
+
+<!-- LEGEND -->
+<div class="legend">
+  <div class="lg-item">
+    <svg class="lg-icon" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="20" height="20" rx="3" fill="#222222"/>
+      <text x="10" y="14.5" text-anchor="middle" font-size="10" font-weight="900" fill="white" font-family="sans-serif">EV</text>
+    </svg>
+    <span>エレベーター</span>
+  </div>
+  <div class="lg-item">
+    <svg class="lg-icon" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+      <path fill="#222222" d="M506.031,134.472c-5.769-13.625-15.363-25.163-27.45-33.335c-12.087-8.172-26.759-12.968-42.404-12.968H382.94c-31.897,0-62.506,12.668-85.068,35.247l-80.262,80.245c0.906-7.656,1.646-13.941,2.112-17.681c2.378-19.029-2.378-28.538-8.321-34.499c-7.931-7.931-20.218-14.266-39.246-14.266c-19.028,0-31.323,6.334-39.254,14.266c-5.943,5.96-10.698,15.47-8.321,34.499c2.053,16.484,9.484,82.091,11.422,99.299l-19.22,19.22c-0.45,0.458-1.064,0.706-1.696,0.706h-39.27c-10.417,0-20.433,2.121-29.511,5.969c-13.625,5.761-25.172,15.362-33.344,27.45C4.788,350.703-0.008,365.375,0,381.02c-0.008,10.424,2.12,20.442,5.969,29.52c5.76,13.625,15.354,25.172,27.449,33.351c12.071,8.164,26.759,12.96,42.397,12.952h53.244c31.897,0,62.498-12.661,85.068-35.23l1.422-1.43l94.07-94.062l85.599-85.608c0.45-0.448,1.048-0.706,1.688-0.706h39.271c10.424,0,20.441-2.12,29.519-5.96c13.625-5.769,25.172-15.363,33.344-27.45c8.172-12.078,12.969-26.759,12.96-42.404C512,153.575,509.88,143.55,506.031,134.472z M473.178,179.611c-3.043,7.183-8.147,13.343-14.573,17.674c-6.418,4.331-14.049,6.841-22.428,6.841h-39.271c-10.1,0-19.777,4.024-26.918,11.157l-85.599,85.607l-94.087,94.07l-1.405,1.422c-15.878,15.878-37.392,24.781-59.838,24.79H75.815c-5.587-0.009-10.824-1.131-15.62-3.159c-7.166-3.026-13.334-8.139-17.674-14.556c-4.331-6.425-6.833-14.057-6.842-22.436c0-5.587,1.123-10.824,3.143-15.612c3.034-7.174,8.146-13.35,14.572-17.682c6.418-4.331,14.049-6.834,22.42-6.842h39.27c10.101,0,19.786-4.007,26.926-11.156l85.6-85.607l95.492-95.476c15.87-15.878,37.392-24.797,59.838-24.797h53.237c5.594,0,10.831,1.13,15.62,3.151c7.183,3.034,13.351,8.155,17.682,14.564c4.331,6.434,6.833,14.058,6.842,22.429C476.312,169.578,475.198,174.823,473.178,179.611z"/>
+      <path fill="#222222" d="M172.154,124.131c19.037,0,34.483-15.446,34.483-34.491s-15.446-34.483-34.483-34.483c-19.053,0-34.49,15.438-34.49,34.483S153.102,124.131,172.154,124.131z"/>
+      <path fill="#222222" d="M433.442,341.774h-84.735c-7.116,0-12.894,5.77-12.894,12.877c0,7.125,5.778,12.894,12.894,12.894h53.627l-67.302,67.302c-5.038,5.022-5.038,13.193,0,18.223c5.03,5.029,13.185,5.029,18.223,0l67.302-67.303v53.636c0,7.116,5.769,12.885,12.886,12.885c7.124,0,12.885-5.77,12.885-12.885v-84.752C446.327,347.543,440.566,341.774,433.442,341.774z"/>
+    </svg>
+    <span>エスカレーター（上り）</span>
+  </div>
+  <div class="lg-item">
+    <svg class="lg-icon" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+      <path fill="#222222" d="M506.031,151.867c-5.762-13.625-15.354-25.163-27.45-33.335c-12.071-8.172-26.76-12.968-42.406-12.968H382.94c-31.897,0-62.498,12.668-85.067,35.247l-24.266,24.258c1.396-16.701-3.126-25.405-8.687-30.975c-7.94-7.93-20.226-14.265-39.255-14.265c-19.028,0-31.315,6.335-39.237,14.265c-5.953,5.944-10.708,15.462-8.338,34.491c1.63,12.943,6.542,56.162,9.535,82.482l-70.844,70.827c-0.449,0.458-1.056,0.706-1.687,0.706H75.823c-10.416,0-20.442,2.121-29.528,5.969c-13.617,5.761-25.163,15.362-33.335,27.45C4.788,368.097-0.008,382.77,0,398.415c0,10.424,2.12,20.442,5.968,29.52c5.77,13.625,15.363,25.172,27.45,33.352c12.071,8.163,26.76,12.96,42.405,12.952h53.237c31.897,0,62.498-12.661,85.059-35.23l0.008-0.008l1.413-1.413l0.008-0.008l94.062-94.062l85.607-85.608c0.449-0.449,1.047-0.707,1.687-0.707h39.271c10.417,0,20.442-2.12,29.52-5.96c13.625-5.769,25.172-15.363,33.344-27.45c8.172-12.078,12.968-26.759,12.96-42.404C512,170.97,509.88,160.945,506.031,151.867z M473.169,197.006c-3.025,7.183-8.138,13.343-14.556,17.674c-6.435,4.331-14.058,6.841-22.438,6.841h-39.271c-10.092,0-19.776,4.024-26.918,11.157l-85.607,85.607l-94.07,94.07v0.009l-1.422,1.413c-15.862,15.878-37.384,24.781-59.829,24.79H75.823c-5.594-0.009-10.832-1.13-15.62-3.159c-7.182-3.026-13.35-8.139-17.681-14.556c-4.331-6.425-6.833-14.057-6.842-22.436c0-5.587,1.122-10.824,3.142-15.612c3.042-7.174,8.146-13.35,14.572-17.682c6.418-4.331,14.049-6.834,22.429-6.842h39.271c10.092,0,19.776-4.007,26.918-11.156l85.607-85.607l95.484-95.476c15.87-15.878,37.392-24.797,59.837-24.797h53.236c5.596,0,10.832,1.131,15.621,3.151c7.174,3.034,13.342,8.155,17.681,14.564c4.331,6.434,6.834,14.058,6.842,22.429C476.32,186.973,475.198,192.218,473.169,197.006z"/>
+      <path fill="#222222" d="M225.665,106.743c19.054,0,34.5-15.436,34.5-34.482c0-19.053-15.446-34.499-34.5-34.499c-19.045,0-34.482,15.446-34.482,34.499C191.183,91.307,206.62,106.743,225.665,106.743z"/>
+      <path fill="#222222" d="M424.33,362.935l-67.293,67.303v-53.636c0-7.116-5.778-12.885-12.894-12.885s-12.886,5.77-12.886,12.885v84.743c0,7.116,5.77,12.893,12.886,12.893h84.752c7.116,0,12.885-5.778,12.885-12.893c0-7.116-5.769-12.885-12.885-12.885h-53.636l67.293-67.294c5.046-5.038,5.046-13.193,0-18.23C437.523,357.905,429.368,357.905,424.33,362.935z"/>
+    </svg>
+    <span>エスカレーター（下り）</span>
+  </div>
+  <div class="lg-item">
+    <svg class="lg-icon" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+      <polygon fill="#222222" points="354.38,53.422 354.38,168.726 226.378,168.726 226.378,284.03 98.38,284.03 98.38,399.334 0,399.334 0,458.578 157.62,458.578 157.62,343.274 285.622,343.274 285.622,227.97 413.625,227.97 413.625,112.666 512,112.666 512,53.422"/>
+    </svg>
+    <span>階段</span>
+  </div>
+</div>
+
+</div>
+
+<div class="main-content" id="mainContent"></div>
+
+
+
+<script>var BADGE_SVG={"tokyo": "<svg viewBox='0 0 24 24' fill='none'><polygon points='12,2 15,22 9,22' stroke='white' stroke-width='1.2' fill='none'/><line x1='10' y1='10' x2='14' y2='10' stroke='white' stroke-width='1.2'/><line x1='9.5' y1='15' x2='14.5' y2='15' stroke='white' stroke-width='1.2'/><line x1='11' y1='2' x2='7' y2='22' stroke='white' stroke-width='1.2'/><line x1='13' y1='2' x2='17' y2='22' stroke='white' stroke-width='1.2'/></svg>", "shinagawa": "<svg viewBox='0 0 24 24' fill='none'><path d='M4 12 Q8 7 14 9 Q18 10 20 12 Q18 14 14 15 Q8 17 4 12Z' stroke='white' stroke-width='1.3' fill='none'/><circle cx='16' cy='11.5' r='1' fill='white'/></svg>", "shinyokohama": "<svg viewBox='0 0 24 24' fill='none'><ellipse cx='12' cy='14' rx='8' ry='5' stroke='white' stroke-width='1.3'/><path d='M4 14 Q12 7 20 14' stroke='white' stroke-width='1.3' fill='none'/><path d='M7 11 Q9 9 12 10 Q15 9 17 11' stroke='white' stroke-width='1.1' fill='none'/><path d='M9 10 Q10 8.5 12 9' stroke='white' stroke-width='1' fill='none'/><path d='M12 9 Q14 8.5 15 10' stroke='white' stroke-width='1' fill='none'/></svg>", "odawara": "<svg viewBox='0 0 24 24' fill='none'><rect x='3' y='14' width='18' height='5' rx='1.5' stroke='white' stroke-width='1.3'/><path d='M3 14 Q3 6 12 6 Q21 6 21 14' stroke='white' stroke-width='1.3' fill='none'/><line x1='3' y1='14' x2='21' y2='14' stroke='white' stroke-width='1'/></svg>", "atami": "<svg viewBox='0 0 24 24' fill='none'><path d='M8 14 Q8 10 10 8 Q12 6 12 4' stroke='white' stroke-width='1.5' stroke-linecap='round' fill='none'/><path d='M16 14 Q16 10 14 8 Q12 6 12 4' stroke='white' stroke-width='1.5' stroke-linecap='round' fill='none'/><rect x='4' y='15' width='16' height='5' rx='2' stroke='white' stroke-width='1.3' fill='none'/></svg>", "mishima": "<svg viewBox='0 0 24 24' fill='none'><path d='M12 3 Q16 8 16 13 A4 4 0 0 1 8 13 Q8 8 12 3Z' stroke='white' stroke-width='1.3' fill='none'/></svg>", "shinfuji": "<svg viewBox='0 0 24 24' fill='none'><polygon points='12,3 22,19 2,19' stroke='white' stroke-width='1.3' fill='none'/></svg>", "shizuoka": "<svg viewBox='0 0 24 24' fill='none'><path d='M8 10 Q7 18 13 18 Q19 18 19 12 L19 10 Z' stroke='white' stroke-width='1.3' fill='none'/><line x1='8' y1='10' x2='19' y2='10' stroke='white' stroke-width='1.3'/><path d='M19 13 Q22 13 22 11 Q22 9 19 10' stroke='white' stroke-width='1.2' fill='none'/><line x1='13' y1='10' x2='11' y2='7' stroke='white' stroke-width='1.2' stroke-linecap='round'/><path d='M10 5 Q10 3 11 4 Q12 5 12 3' stroke='white' stroke-width='1.1' stroke-linecap='round' fill='none'/><path d='M13 5 Q13 3 14 4 Q15 5 15 3' stroke='white' stroke-width='1.1' stroke-linecap='round' fill='none'/></svg>", "kakegawa": "<svg viewBox='0 0 24 24' fill='none'><rect x='8' y='12' width='8' height='9' stroke='white' stroke-width='1.2' fill='none'/><polygon points='12,4 17,12 7,12' stroke='white' stroke-width='1.2' fill='none'/></svg>", "hamamatsu": "<svg viewBox='0 0 24 24' fill='none'><path d='M8 20 Q8 16 10 14 L12 8 L14 5 L17 4 L18 7 L15 9 Q14 11 15 13 Q17 15 17 18 Q17 21 14 21 Q11 21 11 19 Q11 17 8 20' stroke='white' stroke-width='1.3' fill='none'/></svg>", "toyohashi": "<svg viewBox='0 0 24 24' fill='none'><path d='M5 8 Q12 6 19 8' stroke='white' stroke-width='1.3' stroke-linecap='round' fill='none'/><path d='M5 11 Q12 9 19 11' stroke='white' stroke-width='1.3' stroke-linecap='round' fill='none'/><rect x='4' y='14' width='16' height='6' rx='2' stroke='white' stroke-width='1.2' fill='none'/></svg>", "mikawaan": "<svg viewBox='0 0 24 24' fill='none'><circle cx='12' cy='12' r='2' stroke='white' stroke-width='1.2' fill='none'/><circle cx='12' cy='6' r='2.5' stroke='white' stroke-width='1.2' fill='none'/><circle cx='17' cy='9' r='2.5' stroke='white' stroke-width='1.2' fill='none'/><circle cx='7' cy='9' r='2.5' stroke='white' stroke-width='1.2' fill='none'/></svg>", "nagoya": "<svg viewBox='0 0 24 24' fill='none'><rect x='7' y='14' width='10' height='7' stroke='white' stroke-width='1.2' fill='none'/><rect x='9' y='10' width='6' height='5' stroke='white' stroke-width='1.2' fill='none'/><polygon points='12,3 16,10 8,10' stroke='white' stroke-width='1.2' fill='none'/></svg>", "gifu": "<svg viewBox='0 0 24 24' fill='none'><path d='M3 14 Q8 8 12 10 Q14 11 16 9 Q19 7 21 9' stroke='white' stroke-width='1.3' stroke-linecap='round' fill='none'/><circle cx='12' cy='7' r='2' stroke='white' stroke-width='1.2' fill='none'/></svg>", "maibara": "<svg viewBox='0 0 24 24' fill='none'><line x1='12' y1='3' x2='12' y2='21' stroke='white' stroke-width='1.4'/><line x1='3' y1='12' x2='21' y2='12' stroke='white' stroke-width='1.4'/><line x1='5.5' y1='5.5' x2='18.5' y2='18.5' stroke='white' stroke-width='1.4'/><line x1='18.5' y1='5.5' x2='5.5' y2='18.5' stroke='white' stroke-width='1.4'/><line x1='12' y1='6' x2='10' y2='8' stroke='white' stroke-width='1.1'/><line x1='12' y1='6' x2='14' y2='8' stroke='white' stroke-width='1.1'/><line x1='12' y1='18' x2='10' y2='16' stroke='white' stroke-width='1.1'/><line x1='12' y1='18' x2='14' y2='16' stroke='white' stroke-width='1.1'/><line x1='6' y1='12' x2='8' y2='10' stroke='white' stroke-width='1.1'/><line x1='6' y1='12' x2='8' y2='14' stroke='white' stroke-width='1.1'/><line x1='18' y1='12' x2='16' y2='10' stroke='white' stroke-width='1.1'/><line x1='18' y1='12' x2='16' y2='14' stroke='white' stroke-width='1.1'/></svg>", "kyoto": "<svg viewBox='0 0 24 24' fill='none'><line x1='3' y1='6' x2='21' y2='6' stroke='white' stroke-width='2' stroke-linecap='round'/><line x1='4' y1='9' x2='20' y2='9' stroke='white' stroke-width='1.3'/><line x1='7' y1='6' x2='7' y2='21' stroke='white' stroke-width='1.8'/><line x1='17' y1='6' x2='17' y2='21' stroke='white' stroke-width='1.8'/></svg>", "shinosaka": "<svg viewBox='0 0 24 24' fill='none'><rect x='6' y='15' width='12' height='6' stroke='white' stroke-width='1.2' fill='none'/><rect x='8' y='11' width='8' height='5' stroke='white' stroke-width='1.2' fill='none'/><rect x='10' y='8' width='4' height='4' stroke='white' stroke-width='1.2' fill='none'/></svg>"};
+
+var SVG_EV="<svg width='18' height='18' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg'> <rect width='24' height='24' rx='4' fill='#222222'/> <text x='12' y='17' text-anchor='middle' font-size='11' font-weight='900' fill='white' font-family='sans-serif'>EV</text> </svg>";
+
+var SVG_ESU="<svg width='20' height='20' viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'><path fill='currentColor' d='M506.031,134.472c-5.769-13.625-15.363-25.163-27.45-33.335c-12.087-8.172-26.759-12.968-42.404-12.968H382.94c-31.897,0-62.506,12.668-85.068,35.247l-80.262,80.245c0.906-7.656,1.646-13.941,2.112-17.681c2.378-19.029-2.378-28.538-8.321-34.499c-7.931-7.931-20.218-14.266-39.246-14.266c-19.028,0-31.323,6.334-39.254,14.266c-5.943,5.96-10.698,15.47-8.321,34.499c2.053,16.484,9.484,82.091,11.422,99.299l-19.22,19.22c-0.45,0.458-1.064,0.706-1.696,0.706h-39.27c-10.417,0-20.433,2.121-29.511,5.969c-13.625,5.761-25.172,15.362-33.344,27.45C4.788,350.703-0.008,365.375,0,381.02c-0.008,10.424,2.12,20.442,5.969,29.52c5.76,13.625,15.354,25.172,27.449,33.351c12.071,8.164,26.759,12.96,42.397,12.952h53.244c31.897,0,62.498-12.661,85.068-35.23l1.422-1.43l94.07-94.062l85.599-85.608c0.45-0.448,1.048-0.706,1.688-0.706h39.271c10.424,0,20.441-2.12,29.519-5.96c13.625-5.769,25.172-15.363,33.344-27.45c8.172-12.078,12.969-26.759,12.96-42.404C512,153.575,509.88,143.55,506.031,134.472z M473.178,179.611c-3.043,7.183-8.147,13.343-14.573,17.674c-6.418,4.331-14.049,6.841-22.428,6.841h-39.271c-10.1,0-19.777,4.024-26.918,11.157l-85.599,85.607l-94.087,94.07l-1.405,1.422c-15.878,15.878-37.392,24.781-59.838,24.79H75.815c-5.587-0.009-10.824-1.131-15.62-3.159c-7.166-3.026-13.334-8.139-17.674-14.556c-4.331-6.425-6.833-14.057-6.842-22.436c0-5.587,1.123-10.824,3.143-15.612c3.034-7.174,8.146-13.35,14.572-17.682c6.418-4.331,14.049-6.834,22.42-6.842h39.27c10.101,0,19.786-4.007,26.926-11.156l85.6-85.607l95.492-95.476c15.87-15.878,37.392-24.797,59.838-24.797h53.237c5.594,0,10.831,1.13,15.62,3.151c7.183,3.034,13.351,8.155,17.682,14.564c4.331,6.434,6.833,14.058,6.842,22.429C476.312,169.578,475.198,174.823,473.178,179.611z'/><path fill='currentColor' d='M172.154,124.131c19.037,0,34.483-15.446,34.483-34.491s-15.446-34.483-34.483-34.483c-19.053,0-34.49,15.438-34.49,34.483S153.102,124.131,172.154,124.131z'/><path fill='currentColor' d='M433.442,341.774h-84.735c-7.116,0-12.894,5.77-12.894,12.877c0,7.125,5.778,12.894,12.894,12.894h53.627l-67.302,67.302c-5.038,5.022-5.038,13.193,0,18.223c5.03,5.029,13.185,5.029,18.223,0l67.302-67.303v53.636c0,7.116,5.769,12.885,12.886,12.885c7.124,0,12.885-5.77,12.885-12.885v-84.752C446.327,347.543,440.566,341.774,433.442,341.774z'/></svg>";
+var SVG_ESD="<svg width='20' height='20' viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'><path fill='currentColor' d='M506.031,151.867c-5.762-13.625-15.354-25.163-27.45-33.335c-12.071-8.172-26.76-12.968-42.406-12.968H382.94c-31.897,0-62.498,12.668-85.067,35.247l-24.266,24.258c1.396-16.701-3.126-25.405-8.687-30.975c-7.94-7.93-20.226-14.265-39.255-14.265c-19.028,0-31.315,6.335-39.237,14.265c-5.953,5.944-10.708,15.462-8.338,34.491c1.63,12.943,6.542,56.162,9.535,82.482l-70.844,70.827c-0.449,0.458-1.056,0.706-1.687,0.706H75.823c-10.416,0-20.442,2.121-29.528,5.969c-13.617,5.761-25.163,15.362-33.335,27.45C4.788,368.097-0.008,382.77,0,398.415c0,10.424,2.12,20.442,5.968,29.52c5.77,13.625,15.363,25.172,27.45,33.352c12.071,8.163,26.76,12.96,42.405,12.952h53.237c31.897,0,62.498-12.661,85.059-35.23l0.008-0.008l1.413-1.413l0.008-0.008l94.062-94.062l85.607-85.608c0.449-0.449,1.047-0.707,1.687-0.707h39.271c10.417,0,20.442-2.12,29.52-5.96c13.625-5.769,25.172-15.363,33.344-27.45c8.172-12.078,12.968-26.759,12.96-42.404C512,170.97,509.88,160.945,506.031,151.867z M473.169,197.006c-3.025,7.183-8.138,13.343-14.556,17.674c-6.435,4.331-14.058,6.841-22.438,6.841h-39.271c-10.092,0-19.776,4.024-26.918,11.157l-85.607,85.607l-94.07,94.07v0.009l-1.422,1.413c-15.862,15.878-37.384,24.781-59.829,24.79H75.823c-5.594-0.009-10.832-1.13-15.62-3.159c-7.182-3.026-13.35-8.139-17.681-14.556c-4.331-6.425-6.833-14.057-6.842-22.436c0-5.587,1.122-10.824,3.142-15.612c3.042-7.174,8.146-13.35,14.572-17.682c6.418-4.331,14.049-6.834,22.429-6.842h39.271c10.092,0,19.776-4.007,26.918-11.156l85.607-85.607l95.484-95.476c15.87-15.878,37.392-24.797,59.837-24.797h53.236c5.596,0,10.832,1.131,15.621,3.151c7.174,3.034,13.342,8.155,17.681,14.564c4.331,6.434,6.834,14.058,6.842,22.429C476.32,186.973,475.198,192.218,473.169,197.006z'/><path fill='currentColor' d='M225.665,106.743c19.054,0,34.5-15.436,34.5-34.482c0-19.053-15.446-34.499-34.5-34.499c-19.045,0-34.482,15.446-34.482,34.499C191.183,91.307,206.62,106.743,225.665,106.743z'/><path fill='currentColor' d='M424.33,362.935l-67.293,67.303v-53.636c0-7.116-5.778-12.885-12.894-12.885s-12.886,5.77-12.886,12.885v84.743c0,7.116,5.77,12.893,12.886,12.893h84.752c7.116,0,12.885-5.778,12.885-12.893c0-7.116-5.769-12.885-12.885-12.885h-53.636l67.293-67.294c5.046-5.038,5.046-13.193,0-18.23C437.523,357.905,429.368,357.905,424.33,362.935z'/></svg>";
+
+var SVG_ESUD="<svg width='20' height='20' viewBox='0 0 630 512' xmlns='http://www.w3.org/2000/svg'><path fill='currentColor' d='M506.031,134.472c-5.769-13.625-15.363-25.163-27.45-33.335c-12.087-8.172-26.759-12.968-42.404-12.968H382.94c-31.897,0-62.506,12.668-85.068,35.247l-80.262,80.245c0.906-7.656,1.646-13.941,2.112-17.681c2.378-19.029-2.378-28.538-8.321-34.499c-7.931-7.931-20.218-14.266-39.246-14.266c-19.028,0-31.323,6.334-39.254,14.266c-5.943,5.96-10.698,15.47-8.321,34.499c2.053,16.484,9.484,82.091,11.422,99.299l-19.22,19.22c-0.45,0.458-1.064,0.706-1.696,0.706h-39.27c-10.417,0-20.433,2.121-29.511,5.969c-13.625,5.761-25.172,15.362-33.344,27.45C4.788,350.703-0.008,365.375,0,381.02c-0.008,10.424,2.12,20.442,5.969,29.52c5.76,13.625,15.354,25.172,27.449,33.351c12.071,8.164,26.759,12.96,42.397,12.952h53.244c31.897,0,62.498-12.661,85.068-35.23l1.422-1.43l94.07-94.062l85.599-85.608c0.45-0.448,1.048-0.706,1.688-0.706h39.271c10.424,0,20.441-2.12,29.519-5.96c13.625-5.769,25.172-15.363,33.344-27.45c8.172-12.078,12.969-26.759,12.96-42.404C512,153.575,509.88,143.55,506.031,134.472z M473.178,179.611c-3.043,7.183-8.147,13.343-14.573,17.674c-6.418,4.331-14.049,6.841-22.428,6.841h-39.271c-10.1,0-19.777,4.024-26.918,11.157l-85.599,85.607l-94.087,94.07l-1.405,1.422c-15.878,15.878-37.392,24.781-59.838,24.79H75.815c-5.587-0.009-10.824-1.131-15.62-3.159c-7.166-3.026-13.334-8.139-17.674-14.556c-4.331-6.425-6.833-14.057-6.842-22.436c0-5.587,1.123-10.824,3.143-15.612c3.034-7.174,8.146-13.35,14.572-17.682c6.418-4.331,14.049-6.834,22.42-6.842h39.27c10.101,0,19.786-4.007,26.926-11.156l85.6-85.607l95.492-95.476c15.87-15.878,37.392-24.797,59.838-24.797h53.237c5.594,0,10.831,1.13,15.62,3.151c7.183,3.034,13.351,8.155,17.682,14.564c4.331,6.434,6.833,14.058,6.842,22.429C476.312,169.578,475.198,174.823,473.178,179.611z'/><path fill='currentColor' d='M172.154,124.131c19.037,0,34.483-15.446,34.483-34.491s-15.446-34.483-34.483-34.483c-19.053,0-34.49,15.438-34.49,34.483S153.102,124.131,172.154,124.131z'/><path fill='currentColor' d='M433.442,341.774h-84.735c-7.116,0-12.894,5.77-12.894,12.877c0,7.125,5.778,12.894,12.894,12.894h53.627l-67.302,67.302c-5.038,5.022-5.038,13.193,0,18.223c5.03,5.029,13.185,5.029,18.223,0l67.302-67.303v53.636c0,7.116,5.769,12.885,12.886,12.885c7.124,0,12.885-5.77,12.885-12.885v-84.752C446.327,347.543,440.566,341.774,433.442,341.774z'/><g transform='translate(515.517,397.15) rotate(180) translate(-397.517,-397.15)'><path fill='currentColor' d='M433.442,341.774h-84.735c-7.116,0-12.894,5.77-12.894,12.877c0,7.125,5.778,12.894,12.894,12.894h53.627l-67.302,67.302c-5.038,5.022-5.038,13.193,0,18.223c5.03,5.029,13.185,5.029,18.223,0l67.302-67.303v53.636c0,7.116,5.769,12.885,12.886,12.885c7.124,0,12.885-5.77,12.885-12.885v-84.752C446.327,347.543,440.566,341.774,433.442,341.774z'/></g></svg>";
+
+var SVG_ST="<svg width='20' height='20' viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'><polygon fill='currentColor' points='354.38,53.422 354.38,168.726 226.378,168.726 226.378,284.03 98.38,284.03 98.38,399.334 0,399.334 0,458.578 157.62,458.578 157.62,343.274 285.622,343.274 285.622,227.97 413.625,227.97 413.625,112.666 512,112.666 512,53.422'/></svg>";
+
+function mc(o){o=o||{};return{ev:o.ev||0,esu:o.esu||0,esd:o.esd||0,st:o.st||0};}
+function pl(){return mc();}
+
+function buildPlatformBox(line,stationId,pfLabel){
+  var cars=line.cars;
+  var numRow=cars.map(function(_,i){return '<div class="carnum-cell">'+(i+1)+"</div>";}).join("");
+  var carCells=cars.map(function(c,i){
+    var filled=c.ev||c.esu||c.esd||c.st;
+    var cls="car-cell"+(filled?" filled":"");
+    var icons="";
+    if(c.ev)icons+=SVG_EV;
+    if(c.esu&&c.esd){icons+=SVG_ESUD;}else{if(c.esu)icons+=SVG_ESU;if(c.esd)icons+=SVG_ESD;}
+    if(c.st)icons+=SVG_ST;
+    var iconCount=(c.ev?1:0)+(c.esu||c.esd?1:0)+(c.st?1:0);
+    var tallClass=iconCount>=3?" tall":"";
+    return '<div class="'+cls+tallClass+'"><div class="car-num">'+(i+1)+'</div>'+(icons?'<div class="fac-icons">'+icons+"</div>":"")+'</div>';
+  }).join("");
+  var tagRow=cars.map(function(){return '<div class="tag-cell"></div>';}).join("");
+  var hakataPfs=["20番線","21・22番線"];
+  var epLeft=(stationId==="shinosaka"&&hakataPfs.indexOf(pfLabel)!==-1)
+    ?"&larr; 博多（1号車）"
+    :"&larr; 新大阪（1号車）";
+  var epRight=stationId==="tokyo"
+    ?""
+    :'<span class="ep-r">東京（16号車） &rarr;</span>';
+  return '<div class="platform-box">'
+    +'<div class="platform-num-label">&#128205; '+pfLabel+'</div>'
+    +'<div class="train-wrap">'
+    +'<div class="endpoint-row"><span class="ep-l">'+epLeft+'</span>'+epRight+'</div>'
+    +'<div class="carnum-row">'+numRow+'</div>'
+    +'<div class="car-row">'+carCells+'</div>'
+    +'<div class="tag-row">'+tagRow+'</div>'
+    +"</div></div>";
+}
+
+function toggleSec(id){
+  var det=document.getElementById("det-"+id);
+  var hdr=det.previousElementSibling;
+  var open=det.classList.toggle("open");
+  hdr.classList.toggle("open",open);
+}
+function openSec(id){
+  var det=document.getElementById("det-"+id);
+  var hdr=det.previousElementSibling;
+  det.classList.add("open");hdr.classList.add("open");
+}
+
+var stations=[
+{id:"tokyo",name:"東京",en:"Tokyo",num:"01",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"14・15番線",cars:[pl(),pl(),pl(),mc({esd:1,st:1}),pl(),mc({ev:1,esu:1,st:1}),pl(),mc({esd:1,st:1}),pl(),pl(),pl(),mc({esu:1,st:1}),pl(),pl(),pl(),mc({esu:1,st:1})]},{pf:"16・17番線",cars:[pl(),pl(),pl(),mc({st:1}),pl(),mc({esu:1,esd:1,st:1}),mc({ev:1}),pl(),pl(),mc({esd:1,st:1}),pl(),mc({esu:1,st:1}),pl(),pl(),pl(),mc({esu:1,st:1})]},{pf:"18・19番線",cars:[pl(),pl(),pl(),mc({st:1}),pl(),mc({esu:1,esd:1,st:1}),mc({ev:1}),pl(),pl(),mc({esd:1,st:1}),pl(),mc({esu:1,st:1}),pl(),pl(),pl(),mc({esu:1,st:1})]}]},up:null}},
+{id:"shinagawa",name:"品川",en:"Shinagawa",num:"02",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"21・22番線",cars:[pl(),mc({ev:1}),mc({esu:1}),mc({st:1}),pl(),pl(),mc({esu:1,st:1}),pl(),mc({esu:1}),pl(),mc({esu:1,st:1}),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"23・24番線",cars:[pl(),mc({ev:1}),mc({esd:1}),mc({st:1}),pl(),pl(),mc({esd:1,st:1}),pl(),mc({esd:1}),pl(),mc({esd:1,st:1}),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"shinyokohama",name:"新横浜",en:"Shin-Yokohama",num:"03",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"3・4番線",cars:[pl(),pl(),pl(),pl(),pl(),mc({esd:1,st:1}),pl(),mc({esu:1,st:1}),pl(),mc({esd:1,st:1}),mc({ev:1}),mc({esu:1,st:1}),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"1・2番線",cars:[pl(),pl(),pl(),pl(),pl(),mc({esd:1,st:1}),pl(),mc({esu:1,st:1}),pl(),mc({esd:1,st:1}),mc({ev:1}),mc({esu:1,st:1}),pl(),pl(),pl(),pl()]}]}}},
+{id:"odawara",name:"小田原",en:"Odawara",num:"04",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"13番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),pl(),mc({ev:1,esu:1,esd:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"14番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),pl(),mc({ev:1,esu:1,esd:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"atami",name:"熱海",en:"Atami",num:"05",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"6番線",cars:[pl(),pl(),pl(),pl(),mc({esd:1,st:1}),pl(),mc({ev:1}),mc({esu:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"7番線",cars:[pl(),pl(),pl(),pl(),mc({esd:1,st:1}),pl(),mc({ev:1}),mc({esu:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"mishima",name:"三島",en:"Mishima",num:"06",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"5番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,esd:1,st:1}),mc({ev:1}),mc({esu:1,esd:1,st:1}),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"6番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,esd:1,st:1}),mc({ev:1}),mc({esu:1,esd:1,st:1}),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"shinfuji",name:"新富士",en:"Shin-Fuji",num:"07",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"2番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),mc({ev:1}),mc({esd:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"1番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({ev:1,esu:1,st:1}),pl(),mc({esd:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"shizuoka",name:"静岡",en:"Shizuoka",num:"08",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"6番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),mc({ev:1}),mc({esd:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"5番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),pl(),mc({esd:1,st:1}),mc({ev:1}),pl(),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"kakegawa",name:"掛川",en:"Kakegawa",num:"09",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"5番線",cars:[pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),pl(),mc({esd:1,st:1}),mc({ev:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"4番線",cars:[pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),mc({ev:1}),mc({esd:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"hamamatsu",name:"浜松",en:"Hamamatsu",num:"10",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"6番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),mc({ev:1}),mc({esd:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"5番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,esd:1,st:1}),pl(),mc({ev:1}),mc({esd:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"toyohashi",name:"豊橋",en:"Toyohashi",num:"11",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"13番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),pl(),mc({ev:1}),mc({esd:1,st:1}),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"11・12番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),mc({ev:1}),pl(),mc({esd:1,st:1}),pl(),pl(),pl(),pl()]}]}}},
+{id:"mikawaan",name:"三河安城",en:"Mikawa-Anjo",num:"12",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"1番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),mc({ev:1}),mc({esd:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"2番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),mc({ev:1}),mc({esd:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"nagoya",name:"名古屋",en:"Nagoya",num:"13",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"16・17番線",cars:[pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),pl(),mc({ev:1,esd:1,st:1}),pl(),mc({esu:1,st:1}),pl(),mc({esd:1,st:1}),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"14・15番線",cars:[pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),pl(),mc({ev:1,esd:1,st:1}),pl(),mc({esu:1,st:1}),pl(),mc({esd:1,st:1}),pl(),pl(),pl(),pl()]}]}}},
+{id:"gifu",name:"岐阜羽島",en:"Gifu-Hashima",num:"14",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"2・3番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,esd:1}),mc({ev:1}),mc({st:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"0・1番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,esd:1}),mc({ev:1}),mc({st:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"maibara",name:"米原",en:"Maibara",num:"15",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"11番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({esd:1,st:1}),mc({ev:1}),mc({esu:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"12・13番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,st:1}),mc({ev:1}),mc({esd:1,st:1}),pl(),pl(),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"kyoto",name:"京都",en:"Kyoto",num:"16",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"13・14番線",cars:[pl(),pl(),pl(),pl(),mc({st:1}),pl(),mc({esu:1,esd:1}),mc({ev:1}),mc({esu:1,esd:1}),pl(),mc({st:1}),pl(),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"11・12番線",cars:[pl(),pl(),pl(),pl(),mc({st:1}),pl(),mc({esu:1,esd:1}),pl(),mc({ev:1,esu:1,esd:1}),pl(),mc({st:1}),pl(),pl(),pl(),pl(),pl()]}]}}},
+{id:"shinosaka",name:"新大阪",en:"Shin-Osaka",num:"17",platforms:{down:{label:"新大阪方面行き",lines:[{pf:"20番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({st:1}),pl(),mc({esu:1,esd:1}),pl(),mc({ev:1}),mc({st:1}),pl(),pl(),pl(),pl()]},{pf:"21・22番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,esd:1,st:1}),mc({esd:1}),pl(),mc({esu:1}),mc({ev:1}),mc({st:1}),pl(),pl(),pl(),pl()]}]},up:{label:"東京方面行き",lines:[{pf:"23・24番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,esd:1,st:1}),mc({esu:1,esd:1}),pl(),mc({ev:1}),pl(),mc({st:1}),pl(),pl(),pl(),pl()]},{pf:"25・26番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),pl(),mc({esu:1,esd:1,st:1}),pl(),mc({esu:1,esd:1}),mc({ev:1,esu:1}),mc({esu:1,st:1}),pl(),pl(),pl(),pl()]},{pf:"27番線",cars:[pl(),pl(),pl(),pl(),pl(),pl(),mc({st:1}),mc({esu:1,esd:1}),pl(),mc({esu:1,esd:1}),pl(),mc({ev:1,st:1}),pl(),pl(),pl(),pl()]}]}}}
+];
+var routeMap=document.getElementById("routeMap");
+var track=document.createElement("div");track.className="r-track";routeMap.appendChild(track);
+stations.slice().reverse().forEach(function(s){
+  var nd=document.createElement("div");nd.className="r-node";
+  nd.innerHTML='<div class="r-tick top"></div><div class="r-circle"></div><div class="r-tick btm"></div><div class="r-label">'+s.name+'</div>';
+  nd.addEventListener("click",function(){
+    var el=document.getElementById("sec-"+s.id);
+    if(el){
+      openSec(s.id);
+      document.querySelectorAll(".r-node").forEach(function(n){n.classList.remove("active");});
+      nd.classList.add("active");
+      var routeMapWrap=document.querySelector(".route-map-wrap");
+      var stickyTop=66;
+      var stickyHeight=routeMapWrap ? routeMapWrap.offsetHeight : 0;
+      var offset=stickyTop+stickyHeight+8;
+      var elTop=el.getBoundingClientRect().top+window.pageYOffset;
+      window.scrollTo({top:elTop-offset,behavior:"smooth"});
+    }
+  });
+  routeMap.appendChild(nd);
+});
+document.querySelector(".route-map-scroll").scrollLeft=9999;
+
+var mainContent=document.getElementById("mainContent");
+stations.forEach(function(s){
+  var sec=document.createElement("div");
+  sec.className="station-section";sec.id="sec-"+s.id;
+  var badgeSvg=BADGE_SVG[s.id]||"N";
+  var header='<div class="stn-header" onclick="toggleSec(\''+s.id+'\')">'
+    +'<div style="display:flex;align-items:center;">'
+    +'<div class="stn-badge" style="padding:5px;">'+badgeSvg+'</div>'
+    +'<div class="stn-names"><div class="stn-jp">'+s.name+'</div><div class="stn-en">'+s.en+'</div></div>'
+    +'</div><span class="chevron">&#x2304;</span></div>';
+  var body="";
+  ["down","up"].forEach(function(dir,di){
+    var d=s.platforms[dir];if(!d)return;
+    var isDown=dir==="down";
+    var hakataDirPfs=["20番線","21・22番線"];
+    var isHakata=s.id==="shinosaka"&&isDown&&d.lines.some(function(l){return hakataDirPfs.indexOf(l.pf)!==-1;});
+    var dirLabel=isHakata?"博多方面行き":d.label;
+    body+='<div class="dir-title"><span class="'+(isDown?"dir-arrow-l":"dir-arrow-r")+'">'+(isDown?"&larr;":"&rarr;")+'</span><span>'+dirLabel+'</span></div>';
+    d.lines.forEach(function(line){body+=buildPlatformBox(line,s.id,line.pf);});
+    if(di===0&&s.platforms.up)body+='<hr class="dir-sep">';
+  });
+  sec.innerHTML=header+'<div class="stn-detail" id="det-'+s.id+'">'+body+"</div>";
+  mainContent.appendChild(sec);
+});
+</script>
+</body>
+</html>
